@@ -4,6 +4,12 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 
 > El prototipo interactivo original se conserva sin uso en `legacy/Prueba.py` junto con sus salidas originales en `legacy/resultados_prototipo/`.
 
+## Inicio rápido (Python 3.13.3)
+
+1. Instalar dependencias: `pip install -r requirements.txt`
+2. Abrir el reporte autocontenido (sin re-entrenar): `python main.py`
+3. Versión interactiva (opcional): `python main.py --app`
+
 ---
 
 ## 1. Dataset utilizado

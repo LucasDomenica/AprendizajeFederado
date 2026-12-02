@@ -19,11 +19,6 @@ import pandas as pd
 import torch
 import yaml
 
-from src.attacks import evaluate_membership_inference_attack, fit_shadow_attack_model
-from src.data import load_and_split_breast_cancer
-from src.federated import train_centralized, train_federated
-from src.privacy import active_dp_backend
-
 
 @dataclass(frozen=True)
 class DatasetConfig:
@@ -162,6 +157,8 @@ def write_environment_report(
 ) -> Path:
     """Registra versiones de librerías y hardware (sin rutas absolutas ni datos personales)."""
     output_dir.mkdir(parents=True, exist_ok=True)
+    from src.privacy import active_dp_backend
+
     env_path = output_dir / "entorno.txt"
     cuda_available = torch.cuda.is_available()
     gpu_name = torch.cuda.get_device_name(0) if cuda_available else "N/A"
@@ -241,6 +238,10 @@ def _build_experiment_specs(cfg: ProjectConfig) -> list[dict[str, Any]]:
 
 def _run_single_seed(seed: int, cfg: ProjectConfig) -> list[dict[str, Any]]:
     """Ejecuta todas las configuraciones para una semilla dada (split propio)."""
+    from src.attacks import evaluate_membership_inference_attack, fit_shadow_attack_model
+    from src.data import load_and_split_breast_cancer
+    from src.federated import train_centralized, train_federated
+
     if cfg.experiment.device == "cpu":
         torch.set_num_threads(1)
 
