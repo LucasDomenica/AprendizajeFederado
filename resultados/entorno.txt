@@ -1,0 +1,22 @@
+=== Entorno de Ejecución Reproducible ===
+Python: 3.14.3
+Sistema operativo: Windows 11 (AMD64)
+Procesador: Intel64 Family 6 Model 183 Stepping 1, GenuineIntel
+Dispositivo configurado: cpu
+CUDA disponible: False (GPU: N/A)
+Modo determinista PyTorch: True
+Backend DP activo: opacus (GradSampleModule + RDPAccountant)
+Semillas (split + entrenamiento): [42, 123, 456, 789, 1024, 2024, 3141, 4242, 5555, 7777]
+
+=== Versiones de Librerías ===
+torch: 2.15.0
+numpy: 2.5.5
+pandas: 3.1.2
+scikit-learn: 1.9.1
+matplotlib: 3.11.2
+scipy: 1.18.1
+PyYAML: 6.0.4
+pytest: 9.2.0
+opacus: 1.6.0
+
+Tiempo total de ejecución (s): 296.98
