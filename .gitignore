@@ -15,3 +15,4 @@ htmlcov/
 .idea/dataSources/
 .idea/dataSources.local.xml
 out/
+resultados_demo/

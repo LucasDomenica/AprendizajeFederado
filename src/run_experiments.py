@@ -16,7 +16,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import torch
 import yaml
 
 
@@ -64,6 +63,7 @@ class ExperimentControlConfig:
     seeds: tuple[int, ...] = (42, 123, 456, 789, 1024, 2024, 3141, 4242, 5555, 7777)
     deterministic: bool = True
     device: str = "cpu"
+    seconds_per_run: float = 1.3
 
 
 @dataclass(frozen=True)
@@ -136,6 +136,7 @@ def load_config(config_path: Path) -> ProjectConfig:
             seeds=tuple(int(s) for s in raw["experiment"]["seeds"]),
             deterministic=bool(raw["experiment"]["deterministic"]),
             device=str(raw["experiment"]["device"]),
+            seconds_per_run=float(raw["experiment"].get("seconds_per_run", 1.3)),
         ),
         paths=PathsConfig(**raw["paths"]),
     )
@@ -156,6 +157,8 @@ def write_environment_report(
     elapsed_seconds: float | None = None,
 ) -> Path:
     """Registra versiones de librerías y hardware (sin rutas absolutas ni datos personales)."""
+    import torch
+
     output_dir.mkdir(parents=True, exist_ok=True)
     from src.privacy import active_dp_backend
 
@@ -190,7 +193,15 @@ def write_environment_report(
         lines.append(f"{pkg}: {_package_version(pkg)}")
 
     if elapsed_seconds is not None:
-        lines.extend(["", f"Tiempo total de ejecución (s): {elapsed_seconds:.2f}"])
+        n_specs = len(_build_experiment_specs(cfg))
+        total_runs = max(1, len(cfg.experiment.seeds) * n_specs)
+        lines.extend(
+            [
+                "",
+                f"Tiempo total de ejecución (s): {elapsed_seconds:.2f}",
+                f"Segundos por corrida: {elapsed_seconds / total_runs:.2f}",
+            ]
+        )
 
     env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return env_path
@@ -236,8 +247,16 @@ def _build_experiment_specs(cfg: ProjectConfig) -> list[dict[str, Any]]:
     return specs
 
 
-def _run_single_seed(seed: int, cfg: ProjectConfig) -> list[dict[str, Any]]:
+def _run_single_seed(
+    seed: int,
+    cfg: ProjectConfig,
+    on_run_complete: Any = None,
+    seed_index: int = 1,
+    total_seeds: int = 1,
+) -> list[dict[str, Any]]:
     """Ejecuta todas las configuraciones para una semilla dada (split propio)."""
+    import torch
+
     from src.attacks import evaluate_membership_inference_attack, fit_shadow_attack_model
     from src.data import load_and_split_breast_cancer
     from src.federated import train_centralized, train_federated
@@ -364,6 +383,15 @@ def _run_single_seed(seed: int, cfg: ProjectConfig) -> list[dict[str, Any]]:
                         mia_metrics["mean_test_loss"] if is_final else np.nan
                     ),
                 }
+            )
+
+        if on_run_complete is not None:
+            final_acc = float(history[-1]["accuracy"]) if history else 0.0
+            on_run_complete(
+                spec=spec,
+                seed_index=seed_index,
+                total_seeds=total_seeds,
+                accuracy=final_acc,
             )
     return seed_rows
 
@@ -497,6 +525,57 @@ def run_all_experiments(
     return raw_df, summary_df
 
 
+def run_demo_experiments(
+    n_seeds: int,
+    cfg: ProjectConfig,
+    output_dir: Path = Path("resultados_demo"),
+    on_run_complete: Any = None,
+) -> tuple[pd.DataFrame, pd.DataFrame, float]:
+    """Ejecuta desde cero con N semillas y guarda en output_dir (nunca en resultados/)."""
+    from dataclasses import replace
+
+    seeds = _select_n_seeds(cfg.experiment.seeds, n_seeds)
+    demo_cfg = replace(
+        cfg,
+        experiment=replace(cfg.experiment, seeds=seeds),
+        paths=replace(cfg.paths, output_dir=str(output_dir)),
+    )
+    validate_config(demo_cfg)
+    t_start = time.perf_counter()
+
+    specs = _build_experiment_specs(demo_cfg)
+    spec_order = {spec["config_id"]: idx for idx, spec in enumerate(specs)}
+
+    raw_rows: list[dict[str, Any]] = []
+    for seed_idx, seed in enumerate(demo_cfg.experiment.seeds, start=1):
+        raw_rows.extend(
+            _run_single_seed(
+                seed,
+                demo_cfg,
+                on_run_complete=on_run_complete,
+                seed_index=seed_idx,
+                total_seeds=len(seeds),
+            )
+        )
+
+    raw_df = pd.DataFrame(raw_rows)
+    raw_df["_order"] = raw_df["config_id"].map(spec_order)
+    raw_df = (
+        raw_df.sort_values(by=["_order", "seed", "round"])
+        .drop(columns=["_order"])
+        .reset_index(drop=True)
+    )
+    summary_df = build_summary_table(raw_df)
+
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    raw_df.to_csv(out_path / "resultados_crudos.csv", index=False)
+    summary_df.to_csv(out_path / "resumen.csv", index=False)
+    elapsed = time.perf_counter() - t_start
+    write_environment_report(out_path, demo_cfg, elapsed_seconds=elapsed)
+    return raw_df, summary_df, elapsed
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Ejecuta experimentos reproducibles de Aprendizaje Federado con DP-SGD."
@@ -513,12 +592,35 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Número de procesos paralelos por semilla (por defecto: hasta 4 en CPU).",
     )
+    parser.add_argument(
+        "--num-seeds",
+        type=int,
+        default=None,
+        help="Cantidad N de semillas a ejecutar (recorta o extiende la lista de config.yaml).",
+    )
     return parser.parse_args(argv)
 
 
+def _select_n_seeds(base_seeds: tuple[int, ...], n: int) -> tuple[int, ...]:
+    if n <= len(base_seeds):
+        return base_seeds[:n]
+    extra = tuple(base_seeds[-1] + 1000 * i for i in range(1, n - len(base_seeds) + 1))
+    return base_seeds + extra
+
+
 def main(argv: list[str] | None = None) -> None:
+    from dataclasses import replace
+
     args = parse_args(argv)
     cfg = load_config(args.config)
+    if args.num_seeds is not None and args.num_seeds > 0:
+        cfg = replace(
+            cfg,
+            experiment=replace(
+                cfg.experiment,
+                seeds=_select_n_seeds(cfg.experiment.seeds, args.num_seeds),
+            ),
+        )
     run_all_experiments(cfg, workers=args.workers)
 
 

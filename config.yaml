@@ -56,6 +56,7 @@ experiment:
     - 7777
   deterministic: true
   device: "cpu"
+  seconds_per_run: 1.3
 
 paths:
   output_dir: "resultados"
