@@ -16,6 +16,7 @@ from src.explain import (
     format_streamlit_summary,
     read_measured_seconds_per_run,
     render_html,
+    render_pdf,
     render_streamlit,
     resumen_semillas,
 )
@@ -45,6 +46,7 @@ st.set_page_config(
 
 def _ir_a_informe() -> None:
     st.session_state["vista"] = "informe"
+    st.session_state["auto_descargar_pdf"] = True
 
 
 def _volver_a_demo() -> None:
@@ -189,12 +191,42 @@ if st.session_state.get("vista") == "informe" and "resultados_demo" in st.sessio
         resultados_completos=summary_df,
         meta={"config": cfg, "config_path": CONFIG_PATH},
     )
+    pdf_bytes = render_pdf(informe)
     html_bytes = render_html(informe).encode("utf-8")
 
-    nav_col1, nav_col2 = st.columns([1, 1])
+    if st.session_state.pop("auto_descargar_pdf", False):
+        import streamlit.components.v1 as components
+
+        pdf_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+        components.html(
+            f"""
+            <script>
+            (function() {{
+                const a = document.createElement('a');
+                a.href = 'data:application/pdf;base64,{pdf_b64}';
+                a.download = 'informe_demo.pdf';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }})();
+            </script>
+            """,
+            height=0,
+        )
+
+    nav_col1, nav_col2, nav_col3 = st.columns([1, 1, 1])
     with nav_col1:
         st.button("← Volver a la demo", key="btn_volver_demo", on_click=_volver_a_demo)
     with nav_col2:
+        st.download_button(
+            "⬇ Descargar informe (PDF)",
+            data=pdf_bytes,
+            file_name="informe_demo.pdf",
+            mime="application/pdf",
+            type="primary",
+            key="btn_descargar_pdf",
+        )
+    with nav_col3:
         st.download_button(
             "⬇ Descargar informe (HTML)",
             data=html_bytes,

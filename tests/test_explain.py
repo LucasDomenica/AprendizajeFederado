@@ -17,6 +17,7 @@ from src.explain import (
     format_console_summary,
     format_streamlit_summary,
     render_html,
+    render_pdf,
     resumen_semillas,
 )
 
@@ -333,3 +334,7 @@ def test_build_informe_n2_and_n5_no_nan_and_offline_html() -> None:
         assert html_out.count("¿Cómo se lee?") == 4
         assert html_out.count("Qué significa en este caso:") == 4
         assert html_out.count("Ojo con esto:") == 4
+
+        pdf_bytes = render_pdf(informe)
+        assert pdf_bytes.startswith(b"%PDF-")
+        assert len(pdf_bytes) > 5000

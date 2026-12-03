@@ -56,6 +56,7 @@ def test_app_button_slider_and_demo_training() -> None:
     headers = [h.value for h in at.header]
     for prefix in ("a)", "b)", "c)", "d)", "e)", "f)", "g)", "h)"):
         assert any(h.startswith(prefix) for h in headers), f"Falta sección {prefix} en {headers}"
+    assert "auto_descargar_pdf" not in at.session_state or at.session_state["auto_descargar_pdf"] is False
 
     btn_back = at.button(key="btn_volver_demo")
     assert btn_back is not None

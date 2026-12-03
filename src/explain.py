@@ -7,6 +7,7 @@ import html
 import io
 import math
 import platform
+import textwrap
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -14,9 +15,11 @@ from typing import Any
 
 import matplotlib
 matplotlib.use("Agg")
+from matplotlib.backends.backend_pdf import PdfPages
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from PIL import Image
 import yaml
 
 from src.make_report_assets import (
@@ -1267,3 +1270,156 @@ def render_streamlit(informe: dict[str, Any]) -> None:
     st.header("h) Glosario")
     glo_df = pd.DataFrame(informe["h_glosario"], columns=["Término", "Definición"])
     st.dataframe(glo_df, use_container_width=True, hide_index=True)
+
+
+class _PdfBuilder:
+    """Constructor multipágina A4 con matplotlib.backends.backend_pdf.PdfPages."""
+
+    def __init__(self, pdf: PdfPages) -> None:
+        self.pdf = pdf
+        self.fig: plt.Figure | None = None
+        self.ax: plt.Axes | None = None
+        self.y = 0.94
+        self._new_page()
+
+    def _new_page(self) -> None:
+        if self.fig is not None:
+            self.pdf.savefig(self.fig)
+            plt.close(self.fig)
+        self.fig = plt.figure(figsize=(8.27, 11.69))
+        self.ax = self.fig.add_axes([0, 0, 1, 1])
+        self.ax.axis("off")
+        self.y = 0.94
+
+    def _ensure_space(self, needed: float) -> None:
+        if self.y - needed < 0.06:
+            self._new_page()
+
+    def add_heading(self, text: str, size: int = 13, space_before: float = 0.012) -> None:
+        wrapped = textwrap.wrap(text, width=82) or [text]
+        needed = space_before + len(wrapped) * 0.022 + 0.01
+        self._ensure_space(needed)
+        self.y -= space_before
+        for line in wrapped:
+            self.ax.text(0.06, self.y, line, fontsize=size, fontweight="bold", color="#0f172a", va="top")
+            self.y -= 0.022
+        self.y -= 0.006
+
+    def add_paragraph(
+        self,
+        text: str,
+        size: int = 9,
+        bold_prefix: str | None = None,
+        color: str = "#1e293b",
+        indent: float = 0.06,
+        wrap_width: int = 96,
+    ) -> None:
+        full = f"{bold_prefix} {text}" if bold_prefix else text
+        lines = textwrap.wrap(full, width=wrap_width) or [full]
+        line_h = 0.0165
+        self._ensure_space(len(lines) * line_h + 0.008)
+        for line in lines:
+            self.ax.text(indent, self.y, line, fontsize=size, color=color, va="top")
+            self.y -= line_h
+        self.y -= 0.006
+
+    def add_image_b64(self, b64: str, max_height: float = 0.30) -> None:
+        img = Image.open(io.BytesIO(base64.b64decode(b64)))
+        w_px, h_px = img.size
+        aspect = h_px / max(1, w_px)
+        box_w = 0.86
+        # Ajuste proporcional en hoja A4 (8.27 x 11.69)
+        box_h = min(max_height, box_w * aspect * (8.27 / 11.69))
+        self._ensure_space(box_h + 0.02)
+        bottom = self.y - box_h
+        img_ax = self.fig.add_axes([0.07, bottom, box_w, box_h])
+        img_ax.imshow(img)
+        img_ax.axis("off")
+        self.y = bottom - 0.015
+
+    def add_df_summary(self, df: pd.DataFrame | None, max_rows: int = 40) -> None:
+        if df is None or df.empty:
+            self.add_paragraph("No hay datos disponibles para esta tabla.", size=9)
+            return
+        cols = [str(c) for c in df.columns]
+        self.add_paragraph(" | ".join(cols), size=7, color="#0f172a", wrap_width=118)
+        for _, row in df.head(max_rows).iterrows():
+            vals = [
+                "No disponible" if str(v).lower() == "nan" else str(v)
+                for v in row.tolist()
+            ]
+            self.add_paragraph(" | ".join(vals), size=7, color="#334155", wrap_width=120)
+
+    def close(self) -> None:
+        if self.fig is not None:
+            self.pdf.savefig(self.fig)
+            plt.close(self.fig)
+            self.fig = None
+
+
+def render_pdf(informe: dict[str, Any]) -> bytes:
+    """Renderiza el informe completo como PDF multipágina en memoria."""
+    buf = io.BytesIO()
+    with PdfPages(buf) as pdf:
+        doc = _PdfBuilder(pdf)
+        doc.add_heading(informe["titulo"], size=15, space_before=0.0)
+
+        doc.add_heading("a) Resumen para todo público", size=12)
+        for card in informe["a_resumen_publico"]:
+            doc.add_paragraph(
+                card["respuesta"],
+                bold_prefix=f"[{card['semaforo'].upper()}] {card['pregunta']}:",
+                size=9,
+            )
+
+        qh = informe["b_que_hicimos"]
+        doc.add_heading("b) Qué hicimos en esta ejecución", size=12)
+        doc.add_paragraph(qh["dataset"], bold_prefix="Datos evaluados:", size=9)
+        doc.add_paragraph(qh["esquemas"], bold_prefix="Esquemas comparados:", size=9)
+        doc.add_paragraph(qh["repeticiones"], bold_prefix="Repeticiones:", size=9)
+        doc.add_paragraph(qh["configuraciones"], bold_prefix="Configuraciones:", size=9)
+        doc.add_paragraph(qh["tiempo_total"], bold_prefix="Tiempo total:", size=9)
+        doc.add_paragraph(qh["equipo"], bold_prefix="Equipo:", size=9)
+        doc.add_paragraph(qh["fecha_hora"], bold_prefix="Fecha y hora:", size=9)
+
+        doc.add_heading("c) Cómo leer los gráficos", size=12)
+        doc.add_paragraph(informe["c_como_leer"], size=9)
+        doc.add_paragraph(NOTICE_TEXT, bold_prefix="Aviso:", size=9, color="#92400e")
+
+        doc.add_heading("d) Gráficos y lectura guiada", size=12)
+        for g in informe["d_graficos"]:
+            doc.add_heading(g["titulo"], size=10)
+            if g["imagen_b64"]:
+                doc.add_image_b64(g["imagen_b64"])
+            else:
+                doc.add_paragraph("Gráfico no disponible para esta ejecución.", size=9)
+            doc.add_paragraph(g["que_estoy_viendo"], bold_prefix="¿Qué estoy viendo?", size=8)
+            doc.add_paragraph(g["como_se_lee"], bold_prefix="¿Cómo se lee?", size=8)
+            doc.add_paragraph(g["que_significa"], bold_prefix="Qué significa en este caso:", size=8)
+            doc.add_paragraph(g["ojo_con_esto"], bold_prefix="Ojo con esto:", size=8, color="#92400e")
+
+        doc.add_heading("e) Tablas", size=12)
+        doc.add_paragraph("Tabla simplificada:", size=9, color="#0f172a")
+        doc.add_df_summary(informe["e_tablas"]["simple"])
+        doc.add_paragraph("Detalle técnico — Tabla 1:", size=9, color="#0f172a")
+        doc.add_df_summary(informe["e_tablas"]["tecnica_1"])
+        doc.add_paragraph("Detalle técnico — Tabla 2:", size=9, color="#0f172a")
+        doc.add_df_summary(informe["e_tablas"]["tecnica_2"])
+
+        comp = informe["f_comparacion"]
+        doc.add_heading("f) Esta demo vs. los resultados del informe", size=12)
+        doc.add_paragraph(comp["advertencia"], bold_prefix="Aviso:", size=9, color="#92400e")
+        doc.add_df_summary(comp["tabla"])
+
+        doc.add_heading("g) Limitaciones y alcance", size=12)
+        for item in informe["g_limitaciones"]:
+            doc.add_paragraph(f"• {item}", size=8.5)
+
+        doc.add_heading("h) Glosario", size=12)
+        for term, defn in informe["h_glosario"]:
+            doc.add_paragraph(defn, bold_prefix=f"{term}:", size=8.5)
+
+        doc.close()
+
+    buf.seek(0)
+    return buf.getvalue()

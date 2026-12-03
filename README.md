@@ -35,16 +35,22 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 
 ## 3. Estructura del proyecto
 
-- `config.yaml`: hiperparámetros centralizados (modelos, rondas, épocas locales, particiones IID y Dirichlet $\alpha=0.5$, $\varepsilon$ objetivo, $\delta$, semillas).
+- `main.py`: punto de entrada único para abrir el informe (`python main.py`), re-entrenar (`--run`, `--semillas N`), consultar la definición de semilla (`--que-es-semilla`) o lanzar la app interactiva (`--app`).
+- `app.py`: aplicación web en **Streamlit** con control de semillas, panel **"Resumen orientativo"** en vivo, botón **"▶ Entrenar desde cero"** (escribe en `resultados_demo/` sin modificar `resultados/`), botón **"📄 Ver informe"** y descarga de informe HTML autocontenido.
+- `config.yaml`: hiperparámetros centralizados (modelos, rondas, épocas locales, particiones IID y Dirichlet $\alpha=0.5$, $\varepsilon$ objetivo, $\delta$, semillas y `seconds_per_run`).
 - `src/data.py`: carga del dataset, división estratificada, `StandardScaler` sin fuga y particiones IID / No-IID.
 - `src/models.py`: regresión logística (`Linear(30, 1)`) y MLP (`30 -> 32 -> 16 -> 1`) con `BCEWithLogitsLoss`.
 - `src/privacy.py`: recorte por muestra (`torch.func`), paso DP-SGD, contador RDP (`opacus`) y calibración automática de $\sigma$.
 - `src/federated.py`: entrenamiento centralizado equivalente y bucle FedAvg ponderado por tamaño local.
 - `src/attacks.py`: ataque MIA por umbral de pérdida (train vs. test no visto) con IC 95 % por bootstrap (`1000` remuestreos) y ataque adicional con `5` *shadow models*.
 - `src/metrics.py`: accuracy, F1 binario/macro, ROC-AUC, pérdida BCE, precisión y recall en test.
-- `src/run_experiments.py`: ejecutor principal con `argparse` que genera `resultados/resultados_crudos.csv`, `resultados/resumen.csv` y `resultados/entorno.txt`.
+- `src/run_experiments.py`: ejecutor principal con `argparse` (`--num-seeds`, `--workers`) que genera `resultados/resultados_crudos.csv`, `resultados/resumen.csv` y `resultados/entorno.txt`, además de `run_demo_experiments(...)` para la demo en `resultados_demo/`.
 - `src/make_report_assets.py`: genera tablas (`.csv`, `.md`, `.tex`) y figuras (`.png` 300 dpi y `.pdf`) a partir de los CSV.
-- `tests/test_pipeline.py`: pruebas unitarias con `pytest`.
+- `src/explain.py`: lógica del panel **"Resumen orientativo"** (`resumen_semillas`) y generador único del informe completo para público general (`build_informe`, `render_streamlit`, `render_html`), sin importar `torch`.
+- `src/make_dashboard.py`: genera `resultados/reporte.html` autocontenido (sin servidor ni CDN externos) reutilizando `build_informe` y `render_html`.
+- `resultados/reporte.html`: informe completo pregenerado y versionado para abrir directamente offline en el navegador.
+- `tests/`: pruebas unitarias y de integración (`test_pipeline.py`, `test_dashboard.py`, `test_explain.py`, `test_app_streamlit.py`) ejecutables con `pytest`.
+- `.idea/runConfigurations/Main.xml`: configuración de PyCharm para ejecutar `main.py` en un clic.
 - `docs/secciones_informe.md`: texto listo en español para actualizar el artículo e informe final.
 
 ---
@@ -63,22 +69,39 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### Reproducir todos los experimentos, tablas y figuras con un solo comando
+### Modos de ejecución desde `main.py`
+
+```powershell
+# 1. Generar y abrir resultados/reporte.html sin re-entrenar (si ya existe resultados/resumen.csv)
+python main.py
+
+# 2. Mostrar el Resumen orientativo para N semillas y confirmar antes de re-entrenar
+python main.py --run --semillas 5
+
+# 3. Abrir la aplicación interactiva en Streamlit (demo desde cero + informe descargable)
+python main.py --app
+```
+
+En **Streamlit Community Cloud**, configurar:
+- **Main file path:** `app.py`
+- **Advanced settings → Python version:** `3.13` (y **Secrets** vacío)
+
+### Reproducir todos los experimentos, tablas y figuras directamente
 
 En CMD / Bash:
 
 ```bash
-python -m src.run_experiments --config config.yaml && python -m src.make_report_assets
+python -m src.run_experiments --config config.yaml && python -m src.make_report_assets && python -m src.make_dashboard
 ```
 
 En PowerShell:
 
 ```powershell
-python -m src.run_experiments --config config.yaml; if ($?) { python -m src.make_report_assets }
+python -m src.run_experiments --config config.yaml; if ($?) { python -m src.make_report_assets; python -m src.make_dashboard }
 ```
 
-### Ejecutar las pruebas unitarias
+### Ejecutar las pruebas unitarias y de interfaz
 
 ```bash
-pytest -v
+python -m pytest -v
 ```
