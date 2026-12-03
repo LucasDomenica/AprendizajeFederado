@@ -14,6 +14,7 @@ from src.explain import (
     SEED_EXPLANATION,
     build_informe,
     format_streamlit_summary,
+    inject_responsive_chart_css,
     read_measured_seconds_per_run,
     render_html,
     render_pdf,
@@ -42,6 +43,7 @@ st.set_page_config(
     page_title="Aprendizaje Federado con Privacidad Diferencial",
     layout="wide",
 )
+inject_responsive_chart_css()
 
 
 def _ir_a_informe() -> None:

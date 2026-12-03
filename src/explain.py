@@ -1082,7 +1082,7 @@ def render_html(informe: dict[str, Any]) -> str:
     margin-bottom: 4px;
   }}
   nav.sidebar a:hover {{ background: #1e293b; color: #fff; }}
-  main {{ flex: 1; padding: 28px 36px; max-width: 1050px; }}
+  main {{ flex: 1; min-width: 0; padding: 28px 36px; max-width: 1050px; }}
   h1 {{ margin-top: 0; font-size: 1.7rem; }}
   section {{
     background: #ffffff;
@@ -1099,7 +1099,7 @@ def render_html(informe: dict[str, Any]) -> str:
   .chart-card {{ border-top: 1px solid #e2e8f0; padding-top: 18px; margin-top: 18px; }}
   .chart-card:first-child {{ border-top: none; padding-top: 0; margin-top: 0; }}
   .img-box {{ text-align: center; margin: 12px 0; }}
-  .img-box img {{ max-width: 100%; height: auto; border-radius: 6px; }}
+  .img-box img {{ display: block; width: 100%; max-width: 100%; height: auto; border-radius: 6px; }}
   .warning-box {{
     background: #fef3c7;
     border-left: 4px solid #d97706;
@@ -1199,10 +1199,38 @@ def render_html(informe: dict[str, Any]) -> str:
 """
 
 
+def inject_responsive_chart_css() -> None:
+    """Inyecta CSS para que los gráficos en Streamlit escalen de forma responsiva."""
+    import streamlit as st
+
+    if hasattr(st, "markdown"):
+        st.markdown(
+            """
+            <style>
+            [data-testid="stImage"] {
+                width: 100% !important;
+                max-width: min(1050px, 100%) !important;
+                margin-left: auto;
+                margin-right: auto;
+            }
+            [data-testid="stImage"] > div,
+            [data-testid="stImage"] img {
+                width: 100% !important;
+                max-width: 100% !important;
+                height: auto !important;
+                object-fit: contain;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+
+
 def render_streamlit(informe: dict[str, Any]) -> None:
     """Renderiza el informe completo en Streamlit con la misma estructura a-h."""
     import streamlit as st
 
+    inject_responsive_chart_css()
     st.title(informe["titulo"])
 
     st.header("a) Resumen para todo público")

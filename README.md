@@ -4,11 +4,59 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 
 > El prototipo interactivo original se conserva sin uso en `legacy/Prueba.py` junto con sus salidas originales en `legacy/resultados_prototipo/`.
 
-## Inicio rápido (Python 3.13.3)
+## Inicio rápido: entorno virtual, dependencias y Streamlit (Python 3.13.3)
 
-1. Instalar dependencias: `pip install -r requirements.txt`
-2. Abrir el reporte autocontenido (sin re-entrenar): `python main.py`
-3. Versión interactiva (opcional): `python main.py --app`
+### 1. Crear y activar el entorno virtual
+
+Si aún no existe `.venv`, créalo primero:
+
+```powershell
+python -m venv .venv
+```
+
+Activa el entorno virtual según tu terminal:
+
+- **Windows PowerShell:**
+  ```powershell
+  .\.venv\Scripts\Activate.ps1
+  ```
+  *(Si PowerShell bloquea la ejecución de scripts, habilítalos con `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` o usa CMD.)*
+- **Windows CMD:**
+  ```cmd
+  .venv\Scripts\activate.bat
+  ```
+- **Linux / macOS:**
+  ```bash
+  source .venv/bin/activate
+  ```
+
+### 2. Instalar dependencias (incluye Streamlit)
+
+Con el entorno virtual activado:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+### 3. Ejecutar la aplicación en Streamlit (u otros modos)
+
+```powershell
+# Abrir la aplicación interactiva en Streamlit:
+python -m streamlit run app.py
+# (equivale a ejecutar: python main.py --app)
+
+# Generar y abrir resultados/reporte.html sin re-entrenar (si ya existe resultados/resumen.csv):
+python main.py
+
+# Mostrar el Resumen orientativo para N semillas y confirmar antes de re-entrenar:
+python main.py --run --semillas 5
+```
+
+En **PyCharm**, podés usar directamente la configuración predefinida **`Run main.py`** (`.idea/runConfigurations/Main.xml`).
+
+En **Streamlit Community Cloud**, configurar:
+- **Main file path:** `app.py`
+- **Advanced settings → Python version:** `3.13` (y **Secrets** vacío)
 
 ---
 
@@ -55,42 +103,16 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 
 ---
 
-## 4. Instalación y reproducción exacta
+## 4. Clonar desde cero, reproducir experimentos y ejecutar pruebas
 
-### Clonar el repositorio, crear entorno e instalar dependencias fijadas
+### Clonar el repositorio
 
 ```bash
 git clone https://github.com/LucasDomenica/AprendizajeFederado.git
 cd AprendizajeFederado
-
-python -m venv .venv
-# En Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# Si PowerShell bloquea scripts: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned (o usar CMD con .venv\Scripts\activate.bat)
-# En Linux/macOS:
-# source .venv/bin/activate
-
-pip install -r requirements.txt
 ```
 
-### Modos de ejecución desde `main.py` (o PyCharm)
-
-```powershell
-# 1. Generar y abrir resultados/reporte.html sin re-entrenar (si ya existe resultados/resumen.csv)
-python main.py
-
-# 2. Mostrar el Resumen orientativo para N semillas y confirmar antes de re-entrenar
-python main.py --run --semillas 5
-
-# 3. Abrir la aplicación interactiva en Streamlit (equivale a ejecutar: streamlit run app.py)
-python main.py --app
-```
-
-En **PyCharm**, podés usar directamente la configuración predefinida **`Run main.py`** (`.idea/runConfigurations/Main.xml`).
-
-En **Streamlit Community Cloud**, configurar:
-- **Main file path:** `app.py`
-- **Advanced settings → Python version:** `3.13` (y **Secrets** vacío)
+Luego sigue los pasos de **Inicio rápido** para crear el entorno virtual e instalar las dependencias.
 
 ### Reproducir todos los experimentos, tablas y figuras directamente
 
