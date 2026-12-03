@@ -243,7 +243,9 @@ def generate_dashboard(
     config_path: Path = Path("config.yaml"),
     output_path: Path | None = None,
 ) -> Path:
-    """Genera el archivo HTML autocontenido resultados/reporte.html."""
+    """Genera el archivo HTML autocontenido resultados/reporte.html desde build_informe."""
+    from src.explain import build_informe, read_measured_seconds_per_run, render_html
+
     results_dir = Path(results_dir)
     summary_path = results_dir / "resumen.csv"
     if not summary_path.exists():
@@ -259,202 +261,18 @@ def generate_dashboard(
     out_file = Path(output_path) if output_path is not None else results_dir / "reporte.html"
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
-    models = ["all"] + sorted(summary_df["model"].dropna().astype(str).unique().tolist())
-    fed_parts = [
-        p
-        for p in sorted(summary_df["partition"].dropna().astype(str).unique().tolist())
-        if p != "centralized"
-    ]
-    partitions = ["all"] + fed_parts
-
-    panels_html: list[str] = []
-    for m in models:
-        for p in partitions:
-            util_b64 = _plot_utility_vs_epsilon(summary_df, m, p)
-            mia_b64 = _plot_mia_vs_epsilon(summary_df, m, p)
-            round_b64 = _plot_round_curves(raw_df, m, p)
-
-            imgs: list[str] = []
-            if util_b64:
-                imgs.append(f'<div class="card"><img src="data:image/png;base64,{util_b64}" alt="Utilidad vs epsilon"></div>')
-            if round_b64:
-                imgs.append(f'<div class="card"><img src="data:image/png;base64,{round_b64}" alt="Curvas por ronda"></div>')
-            if mia_b64:
-                imgs.append(f'<div class="card"><img src="data:image/png;base64,{mia_b64}" alt="MIA AUC vs epsilon"></div>')
-
-            active_cls = " active" if (m == "all" and p == "all") else ""
-            panels_html.append(
-                f'<div class="chart-panel{active_cls}" data-panel-model="{html.escape(m)}" data-panel-partition="{html.escape(p)}">'
-                f"{''.join(imgs)}"
-                f"</div>"
-            )
-
-    table1_df = build_table1(summary_df, cfg)
-    table2_df = build_table2(summary_df, cfg)
-    table1_html = _df_to_filterable_html(table1_df, "tabla1", cfg.federated.dirichlet_alpha)
-    table2_html = _df_to_filterable_html(table2_df, "tabla2", cfg.federated.dirichlet_alpha)
-
-    model_options = ['<option value="all">Todos los modelos</option>'] + [
-        f'<option value="{html.escape(m)}">{html.escape(MODEL_LABELS.get(m, m))}</option>'
-        for m in models
-        if m != "all"
-    ]
-    part_options = ['<option value="all">Todas las particiones</option>'] + [
-        f'<option value="{html.escape(p)}">{html.escape(_partition_label(p, cfg.federated.dirichlet_alpha))}</option>'
-        for p in partitions
-        if p != "all"
-    ]
-
-    n_train = int(summary_df["n_train"].iloc[0]) if "n_train" in summary_df.columns else 455
-    n_test = int(summary_df["n_test"].iloc[0]) if "n_test" in summary_df.columns else 114
+    measured_spr = read_measured_seconds_per_run(results_dir)
     n_seeds = int(summary_df["n_seeds"].max()) if "n_seeds" in summary_df.columns else len(cfg.experiment.seeds)
+    meta = {"config_path": config_path, "config": cfg, "n_seeds": n_seeds}
+    if measured_spr is not None:
+        meta["elapsed"] = measured_spr * n_seeds * len(summary_df)
 
-    html_doc = f"""<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Reporte — Aprendizaje Federado con Privacidad Diferencial</title>
-<style>
-  * {{ box-sizing: border-box; }}
-  body {{
-    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-    margin: 0;
-    padding: 24px;
-    background: #f4f6f9;
-    color: #1e293b;
-    line-height: 1.5;
-  }}
-  .container {{ max-width: 1200px; margin: 0 auto; }}
-  header {{
-    background: #ffffff;
-    padding: 20px 24px;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-    margin-bottom: 18px;
-  }}
-  h1 {{ margin: 0 0 10px 0; font-size: 1.55rem; color: #0f172a; }}
-  .summary {{ margin: 0; color: #334155; font-size: 0.96rem; }}
-  .notice {{
-    background: #fef3c7;
-    border-left: 5px solid #d97706;
-    color: #92400e;
-    padding: 12px 16px;
-    border-radius: 6px;
-    font-weight: 600;
-    margin-bottom: 18px;
-  }}
-  .controls {{
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    background: #ffffff;
-    padding: 14px 20px;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-    margin-bottom: 18px;
-    align-items: center;
-  }}
-  .controls label {{ font-weight: 600; font-size: 0.9rem; margin-right: 6px; }}
-  .controls select {{
-    padding: 7px 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    font-size: 0.92rem;
-    background: #fff;
-  }}
-  .chart-panel {{ display: none; flex-direction: column; gap: 18px; margin-bottom: 24px; }}
-  .chart-panel.active {{ display: flex; }}
-  .card {{
-    background: #ffffff;
-    padding: 16px;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-    text-align: center;
-  }}
-  .card img {{ max-width: 100%; height: auto; }}
-  h2 {{ font-size: 1.2rem; margin: 24px 0 10px 0; color: #0f172a; }}
-  .table-wrap {{
-    overflow-x: auto;
-    background: #ffffff;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-    margin-bottom: 22px;
-  }}
-  table {{ width: 100%; border-collapse: collapse; font-size: 0.88rem; }}
-  th, td {{ padding: 9px 11px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }}
-  th {{ background: #f8fafc; font-weight: 700; color: #334155; position: sticky; top: 0; }}
-  tr:hover td {{ background: #f1f5f9; }}
-</style>
-</head>
-<body>
-<div class="container">
-  <header>
-    <h1>Aprendizaje Federado con Privacidad Diferencial en Datos de Salud</h1>
-    <p class="summary">
-      <strong>Dataset:</strong> Breast Cancer Wisconsin (569 pacientes: {n_train} entrenamiento / {n_test} test, {n_seeds} semillas).<br>
-      <strong>Esquemas comparados:</strong> 1) Entrenamiento Centralizado, 2) FedAvg sin privacidad diferencial y 3) FedAvg + DP-SGD.<br>
-      <strong>Qué es &epsilon;:</strong> presupuesto de privacidad diferencial (&epsilon;, &delta;)-DP; valores menores de &epsilon; inyectan más ruido (mayor privacidad) y valores mayores reducen el ruido.<br>
-      <strong>Evaluación:</strong> desempeño real en test (Accuracy, F1, ROC-AUC) y vulnerabilidad ante ataques de inferencia de pertenencia (MIA AUC).
-    </p>
-  </header>
-
-  <div class="notice">{html.escape(NOTICE_TEXT)}</div>
-
-  <div class="controls">
-    <div>
-      <label for="modelSelect">Modelo:</label>
-      <select id="modelSelect">{''.join(model_options)}</select>
-    </div>
-    <div>
-      <label for="partitionSelect">Partición:</label>
-      <select id="partitionSelect">{''.join(part_options)}</select>
-    </div>
-  </div>
-
-  {''.join(panels_html)}
-
-  <h2>Tabla 1 — Comparación de Modelos y Esquemas</h2>
-  {table1_html}
-
-  <h2>Tabla 2 — Efecto de &epsilon; en Utilidad y Privacidad (MIA)</h2>
-  {table2_html}
-</div>
-
-<script>
-(function () {{
-  const modelSel = document.getElementById("modelSelect");
-  const partSel = document.getElementById("partitionSelect");
-  const panels = document.querySelectorAll(".chart-panel");
-  const rows = document.querySelectorAll("tbody tr");
-
-  function applyFilter() {{
-    const m = modelSel.value;
-    const p = partSel.value;
-
-    panels.forEach((panel) => {{
-      const pm = panel.getAttribute("data-panel-model");
-      const pp = panel.getAttribute("data-panel-partition");
-      panel.classList.toggle("active", pm === m && pp === p);
-    }});
-
-    rows.forEach((tr) => {{
-      const rm = tr.getAttribute("data-model");
-      const rp = tr.getAttribute("data-partition");
-      const matchModel = (m === "all" || rm === m);
-      const matchPart = (p === "all" || rp === p || rp === "centralized");
-      tr.style.display = (matchModel && matchPart) ? "" : "none";
-    }});
-  }}
-
-  modelSel.addEventListener("change", applyFilter);
-  partSel.addEventListener("change", applyFilter);
-}})();
-</script>
-</body>
-</html>
-"""
-    out_file.write_text(html_doc, encoding="utf-8")
+    informe = build_informe(
+        resultados_demo={"summary_df": summary_df, "raw_df": raw_df},
+        resultados_completos=summary_df,
+        meta=meta,
+    )
+    out_file.write_text(render_html(informe), encoding="utf-8")
     return out_file
 
 

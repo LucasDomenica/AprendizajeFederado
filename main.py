@@ -27,6 +27,7 @@ REPORT_PATH = RESULTS_DIR / "reporte.html"
 
 def _open_report(report_path: Path) -> None:
     resolved = report_path.resolve()
+    print(f"Informe listo: {resolved}")
     uri = resolved.as_uri()
     opened = False
     try:
@@ -36,8 +37,6 @@ def _open_report(report_path: Path) -> None:
 
     if not opened:
         print(f"No se pudo abrir el navegador automáticamente. Abrí este archivo:\n{resolved}")
-    else:
-        print(f"Reporte abierto: {resolved}")
 
 
 def _build_and_open_dashboard() -> None:

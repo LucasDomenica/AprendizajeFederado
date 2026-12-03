@@ -13,8 +13,10 @@ import pandas as pd
 import pytest
 
 from src.explain import (
+    build_informe,
     format_console_summary,
     format_streamlit_summary,
+    render_html,
     resumen_semillas,
 )
 
@@ -132,3 +134,202 @@ def test_explain_and_app_importable_without_torch(monkeypatch: pytest.MonkeyPatc
 
     assert hasattr(explain_mod, "resumen_semillas")
     assert hasattr(app_mod, "resumen_semillas")
+
+
+def _synthetic_summary(n_seeds: int, overlap: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Genera resumen y crudos sintéticos para N=2 o N=5."""
+    rows_sum = [
+        {
+            "config_id": "logreg__centralized",
+            "model": "logreg",
+            "scheme": "centralized",
+            "partition": "centralized",
+            "dp_enabled": False,
+            "target_epsilon": float("inf"),
+            "n_seeds": n_seeds,
+            "n_distinct_splits": n_seeds,
+            "n_train": 455,
+            "n_test": 114,
+            "epsilon_achieved_mean": float("inf"),
+            "epsilon_achieved_std": 0.0,
+            "noise_multiplier_mean": 0.0,
+            "noise_multiplier_std": 0.0,
+            "accuracy_mean": 0.96,
+            "accuracy_std": 0.015,
+            "f1_binary_mean": 0.96,
+            "f1_binary_std": 0.015,
+            "f1_macro_mean": 0.95,
+            "f1_macro_std": 0.015,
+            "roc_auc_mean": 0.99,
+            "roc_auc_std": 0.005,
+            "loss_mean": 0.10,
+            "loss_std": 0.02,
+            "mia_auc_mean": 0.51,
+            "mia_auc_std": 0.02,
+            "mia_auc_ci_low_mean": float("nan") if n_seeds < 5 else 0.46,
+            "mia_auc_ci_high_mean": float("nan") if n_seeds < 5 else 0.56,
+            "mia_accuracy_mean": 0.51,
+            "mia_accuracy_std": 0.02,
+            "mia_shadow_auc_mean": 0.50,
+            "mia_shadow_auc_std": 0.02,
+        },
+        {
+            "config_id": "logreg__fedavg__iid",
+            "model": "logreg",
+            "scheme": "fedavg",
+            "partition": "iid",
+            "dp_enabled": False,
+            "target_epsilon": float("inf"),
+            "n_seeds": n_seeds,
+            "n_distinct_splits": n_seeds,
+            "n_train": 455,
+            "n_test": 114,
+            "epsilon_achieved_mean": float("inf"),
+            "epsilon_achieved_std": 0.0,
+            "noise_multiplier_mean": 0.0,
+            "noise_multiplier_std": 0.0,
+            "accuracy_mean": 0.955 if overlap else 0.92,
+            "accuracy_std": 0.015,
+            "f1_binary_mean": 0.96,
+            "f1_binary_std": 0.015,
+            "f1_macro_mean": 0.95,
+            "f1_macro_std": 0.015,
+            "roc_auc_mean": 0.99,
+            "roc_auc_std": 0.005,
+            "loss_mean": 0.11,
+            "loss_std": 0.02,
+            "mia_auc_mean": 0.515,
+            "mia_auc_std": 0.02,
+            "mia_auc_ci_low_mean": float("nan") if n_seeds < 5 else 0.46,
+            "mia_auc_ci_high_mean": float("nan") if n_seeds < 5 else 0.57,
+            "mia_accuracy_mean": 0.51,
+            "mia_accuracy_std": 0.02,
+            "mia_shadow_auc_mean": 0.50,
+            "mia_shadow_auc_std": 0.02,
+        },
+        {
+            "config_id": "logreg__fedavg_dp__iid__eps_1",
+            "model": "logreg",
+            "scheme": "fedavg_dp",
+            "partition": "iid",
+            "dp_enabled": True,
+            "target_epsilon": 1.0,
+            "n_seeds": n_seeds,
+            "n_distinct_splits": n_seeds,
+            "n_train": 455,
+            "n_test": 114,
+            "epsilon_achieved_mean": 1.0,
+            "epsilon_achieved_std": 0.0,
+            "noise_multiplier_mean": 13.6,
+            "noise_multiplier_std": 0.0,
+            "accuracy_mean": 0.94,
+            "accuracy_std": 0.02,
+            "f1_binary_mean": 0.95,
+            "f1_binary_std": 0.02,
+            "f1_macro_mean": 0.94,
+            "f1_macro_std": 0.02,
+            "roc_auc_mean": 0.98,
+            "roc_auc_std": 0.01,
+            "loss_mean": 0.14,
+            "loss_std": 0.03,
+            "mia_auc_mean": 0.505,
+            "mia_auc_std": 0.02,
+            "mia_auc_ci_low_mean": float("nan") if n_seeds < 5 else 0.45,
+            "mia_auc_ci_high_mean": float("nan") if n_seeds < 5 else 0.56,
+            "mia_accuracy_mean": 0.50,
+            "mia_accuracy_std": 0.02,
+            "mia_shadow_auc_mean": 0.50,
+            "mia_shadow_auc_std": 0.02,
+        },
+        {
+            "config_id": "mlp__fedavg_dp__iid__eps_1",
+            "model": "mlp",
+            "scheme": "fedavg_dp",
+            "partition": "iid",
+            "dp_enabled": True,
+            "target_epsilon": 1.0,
+            "n_seeds": n_seeds,
+            "n_distinct_splits": n_seeds,
+            "n_train": 455,
+            "n_test": 114,
+            "epsilon_achieved_mean": 1.0,
+            "epsilon_achieved_std": 0.0,
+            "noise_multiplier_mean": 13.6,
+            "noise_multiplier_std": 0.0,
+            "accuracy_mean": 0.91,
+            "accuracy_std": 0.03,
+            "f1_binary_mean": 0.93,
+            "f1_binary_std": 0.03,
+            "f1_macro_mean": 0.90,
+            "f1_macro_std": 0.03,
+            "roc_auc_mean": 0.96,
+            "roc_auc_std": 0.02,
+            "loss_mean": 0.25,
+            "loss_std": 0.05,
+            "mia_auc_mean": 0.502,
+            "mia_auc_std": 0.02,
+            "mia_auc_ci_low_mean": float("nan") if n_seeds < 5 else 0.45,
+            "mia_auc_ci_high_mean": float("nan") if n_seeds < 5 else 0.55,
+            "mia_accuracy_mean": 0.50,
+            "mia_accuracy_std": 0.02,
+            "mia_shadow_auc_mean": 0.50,
+            "mia_shadow_auc_std": 0.02,
+        },
+    ]
+    raw_rows = []
+    for r in rows_sum:
+        for s_idx in range(n_seeds):
+            delta = -0.015 if s_idx % 2 == 0 else 0.015
+            for rnd in (1, 2):
+                raw_rows.append(
+                    {
+                        "config_id": r["config_id"],
+                        "model": r["model"],
+                        "scheme": r["scheme"],
+                        "partition": r["partition"],
+                        "target_epsilon": r["target_epsilon"],
+                        "seed": 42 + s_idx,
+                        "round": rnd,
+                        "is_final_round": rnd == 2,
+                        "accuracy": max(0.5, min(0.99, r["accuracy_mean"] + delta)),
+                    }
+                )
+    return pd.DataFrame(rows_sum), pd.DataFrame(raw_rows)
+
+
+def test_build_informe_n2_and_n5_no_nan_and_offline_html() -> None:
+    import re
+
+    for n_seeds in (2, 5):
+        sum_df, raw_df = _synthetic_summary(n_seeds=n_seeds, overlap=True)
+        informe = build_informe(
+            resultados_demo={"summary_df": sum_df, "raw_df": raw_df, "elapsed": 12.3, "n_seeds": n_seeds},
+            resultados_completos=sum_df,
+            meta={"config_path": Path("config.yaml"), "n_seeds": n_seeds},
+        )
+        assert len(informe["a_resumen_publico"]) == 4
+        assert len(informe["d_graficos"]) == 4
+        for g in informe["d_graficos"]:
+            assert g["titulo"]
+            assert g["que_estoy_viendo"]
+            assert g["como_se_lee"]
+            assert g["que_significa"]
+            assert g["ojo_con_esto"]
+
+        # Con N=2 y rangos solapados no debe afirmar que "supera"
+        if n_seeds == 2:
+            assert "supera" not in informe["a_resumen_publico"][0]["respuesta"].lower()
+            assert "se solapan" in informe["a_resumen_publico"][0]["respuesta"].lower()
+
+        html_out = render_html(informe)
+        assert not re.search(r"\bnan\b", html_out, flags=re.IGNORECASE)
+        assert "NaN" not in html_out
+        # Sin src/href externos (solo data:image/... o #anclas)
+        external_refs = re.findall(r'(?:src|href)=["\'](https?://[^"\']+)["\']', html_out, flags=re.IGNORECASE)
+        assert external_refs == []
+        # Contiene glosario y los 5 bloques de explicación de los 4 gráficos
+        assert "h) Glosario" in html_out
+        assert html_out.count("¿Qué estoy viendo?") == 4
+        assert html_out.count("¿Cómo se lee?") == 4
+        assert html_out.count("Qué significa en este caso:") == 4
+        assert html_out.count("Ojo con esto:") == 4

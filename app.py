@@ -10,13 +10,16 @@ import pandas as pd
 import streamlit as st
 
 from src.explain import (
+    NOTICE_TEXT,
     SEED_EXPLANATION,
+    build_informe,
     format_streamlit_summary,
     read_measured_seconds_per_run,
+    render_html,
+    render_streamlit,
     resumen_semillas,
 )
 from src.make_dashboard import (
-    NOTICE_TEXT,
     _plot_mia_vs_epsilon,
     _plot_round_curves,
     _plot_utility_vs_epsilon,
@@ -38,6 +41,14 @@ st.set_page_config(
     page_title="Aprendizaje Federado con Privacidad Diferencial",
     layout="wide",
 )
+
+
+def _ir_a_informe() -> None:
+    st.session_state["vista"] = "informe"
+
+
+def _volver_a_demo() -> None:
+    st.session_state["vista"] = "demo"
 
 
 def _ejecutar_entrenamiento_demo(n_semillas: int, cfg_base: ProjectConfig) -> None:
@@ -160,11 +171,42 @@ def _render_results_block(
     st.dataframe(_filter_table(build_table2(summary_df, cfg)), use_container_width=True, hide_index=True)
 
 
-st.title("Aprendizaje Federado con Privacidad Diferencial en Datos de Salud")
-
 summary_path = RESULTS_DIR / "resumen.csv"
 raw_path = RESULTS_DIR / "resultados_crudos.csv"
 cfg = load_config(CONFIG_PATH)
+summary_df = pd.read_csv(summary_path) if summary_path.exists() else None
+
+if "estado" not in st.session_state:
+    st.session_state["estado"] = "listo"
+if "vista" not in st.session_state:
+    st.session_state["vista"] = "demo"
+
+# Vista de informe a pantalla completa
+if st.session_state.get("vista") == "informe" and "resultados_demo" in st.session_state:
+    demo = st.session_state["resultados_demo"]
+    informe = build_informe(
+        resultados_demo=demo,
+        resultados_completos=summary_df,
+        meta={"config": cfg, "config_path": CONFIG_PATH},
+    )
+    html_bytes = render_html(informe).encode("utf-8")
+
+    nav_col1, nav_col2 = st.columns([1, 1])
+    with nav_col1:
+        st.button("← Volver a la demo", key="btn_volver_demo", on_click=_volver_a_demo)
+    with nav_col2:
+        st.download_button(
+            "⬇ Descargar informe (HTML)",
+            data=html_bytes,
+            file_name="informe_demo.html",
+            mime="text/html",
+            key="btn_descargar_html",
+        )
+    render_streamlit(informe)
+    st.stop()
+
+# Vista principal de la demo
+st.title("Aprendizaje Federado con Privacidad Diferencial en Datos de Salud")
 
 measured_spr = read_measured_seconds_per_run(RESULTS_DIR)
 if measured_spr is not None:
@@ -173,11 +215,6 @@ if measured_spr is not None:
     )
 else:
     cfg_for_summary = cfg
-
-summary_df = pd.read_csv(summary_path) if summary_path.exists() else None
-
-if "estado" not in st.session_state:
-    st.session_state["estado"] = "listo"
 
 default_n = min(max(len(cfg.experiment.seeds), 2), 20)
 st.subheader("Control de repeticiones (semillas)")
@@ -235,12 +272,22 @@ else:
 st.divider()
 st.header("Resultados de la demo interactiva")
 
-if "resultados_demo" in st.session_state:
+if st.session_state.get("estado") == "terminado" and "resultados_demo" in st.session_state:
     demo = st.session_state["resultados_demo"]
-    st.success(
-        f"Entrenamiento completado en {demo['elapsed']:.1f} s "
-        f"({demo['n_seeds']} repeticiones). Guardado en '{DEMO_DIR}/'."
-    )
+    col_ok, col_btn = st.columns([3, 1])
+    with col_ok:
+        st.success(
+            f"Entrenamiento completado en {demo['elapsed']:.1f} s "
+            f"({demo['n_seeds']} repeticiones). Guardado en '{DEMO_DIR}/'."
+        )
+    with col_btn:
+        st.button(
+            "📄 Ver informe",
+            type="primary",
+            key="btn_informe",
+            on_click=_ir_a_informe,
+            use_container_width=True,
+        )
     _render_results_block(demo["summary_df"], demo["raw_df"], cfg, key_prefix="demo")
 else:
     st.info("Aún no hay resultados de la demo. Presiona 'Entrenar desde cero'.")
