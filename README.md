@@ -36,7 +36,7 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 ## 3. Estructura del proyecto
 
 - `main.py`: punto de entrada único para abrir el informe (`python main.py`), re-entrenar (`--run`, `--semillas N`), consultar la definición de semilla (`--que-es-semilla`) o lanzar la app interactiva (`--app`).
-- `app.py`: aplicación web en **Streamlit** con control de semillas, panel **"Resumen orientativo"** en vivo, botón **"▶ Entrenar desde cero"** (escribe en `resultados_demo/` sin modificar `resultados/`), botón **"📄 Ver informe"** y descarga de informe HTML autocontenido.
+- `app.py`: aplicación web en **Streamlit** con control de semillas, panel **"Resumen orientativo"** en vivo, botón **"▶ Entrenar desde cero"** (escribe en `resultados_demo/` sin modificar `resultados/`), botón **"📄 Ver informe"** (descarga automática en **PDF** `informe_demo.pdf` y botones de descarga en **PDF** y **HTML** autocontenido).
 - `config.yaml`: hiperparámetros centralizados (modelos, rondas, épocas locales, particiones IID y Dirichlet $\alpha=0.5$, $\varepsilon$ objetivo, $\delta$, semillas y `seconds_per_run`).
 - `src/data.py`: carga del dataset, división estratificada, `StandardScaler` sin fuga y particiones IID / No-IID.
 - `src/models.py`: regresión logística (`Linear(30, 1)`) y MLP (`30 -> 32 -> 16 -> 1`) con `BCEWithLogitsLoss`.
@@ -46,7 +46,7 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 - `src/metrics.py`: accuracy, F1 binario/macro, ROC-AUC, pérdida BCE, precisión y recall en test.
 - `src/run_experiments.py`: ejecutor principal con `argparse` (`--num-seeds`, `--workers`) que genera `resultados/resultados_crudos.csv`, `resultados/resumen.csv` y `resultados/entorno.txt`, además de `run_demo_experiments(...)` para la demo en `resultados_demo/`.
 - `src/make_report_assets.py`: genera tablas (`.csv`, `.md`, `.tex`) y figuras (`.png` 300 dpi y `.pdf`) a partir de los CSV.
-- `src/explain.py`: lógica del panel **"Resumen orientativo"** (`resumen_semillas`) y generador único del informe completo para público general (`build_informe`, `render_streamlit`, `render_html`), sin importar `torch`.
+- `src/explain.py`: lógica del panel **"Resumen orientativo"** (`resumen_semillas`) y generador único del informe completo para público general (`build_informe`, `render_streamlit`, `render_html`, `render_pdf`), sin importar `torch`.
 - `src/make_dashboard.py`: genera `resultados/reporte.html` autocontenido (sin servidor ni CDN externos) reutilizando `build_informe` y `render_html`.
 - `resultados/reporte.html`: informe completo pregenerado y versionado para abrir directamente offline en el navegador.
 - `tests/`: pruebas unitarias y de integración (`test_pipeline.py`, `test_dashboard.py`, `test_explain.py`, `test_app_streamlit.py`) ejecutables con `pytest`.
@@ -57,19 +57,23 @@ Implementación reproducible y experimentalmente validada que compara entrenamie
 
 ## 4. Instalación y reproducción exacta
 
-### Crear entorno e instalar dependencias fijadas
+### Clonar el repositorio, crear entorno e instalar dependencias fijadas
 
 ```bash
+git clone https://github.com/LucasDomenica/AprendizajeFederado.git
+cd AprendizajeFederado
+
 python -m venv .venv
 # En Windows PowerShell:
 .venv\Scripts\Activate.ps1
+# Si PowerShell bloquea scripts: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned (o usar CMD con .venv\Scripts\activate.bat)
 # En Linux/macOS:
 # source .venv/bin/activate
 
 pip install -r requirements.txt
 ```
 
-### Modos de ejecución desde `main.py`
+### Modos de ejecución desde `main.py` (o PyCharm)
 
 ```powershell
 # 1. Generar y abrir resultados/reporte.html sin re-entrenar (si ya existe resultados/resumen.csv)
@@ -78,9 +82,11 @@ python main.py
 # 2. Mostrar el Resumen orientativo para N semillas y confirmar antes de re-entrenar
 python main.py --run --semillas 5
 
-# 3. Abrir la aplicación interactiva en Streamlit (demo desde cero + informe descargable)
+# 3. Abrir la aplicación interactiva en Streamlit (equivale a ejecutar: streamlit run app.py)
 python main.py --app
 ```
+
+En **PyCharm**, podés usar directamente la configuración predefinida **`Run main.py`** (`.idea/runConfigurations/Main.xml`).
 
 En **Streamlit Community Cloud**, configurar:
 - **Main file path:** `app.py`
